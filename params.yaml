@@ -1,0 +1,140 @@
+# ============================================================
+# Vision-Guided Hybrid Navigation — Tuned Parameters
+# Project: Digital Image Processing Course Design (2025)
+# Author:  Yiqun Li (HIT Shenzhen, Automation)
+# ============================================================
+
+# --- HSV Thresholding for Red Cones -----------------------------
+hsv_red_cones:
+  H_min: 0
+  H_max: 18
+  S_min: 63
+  S_max: 255
+  V_min: 96
+  V_max: 255
+  description: >
+    HSV lower-bound for red traffic cones.
+    Tested under bright classroom and dim corridor lighting.
+    Values outside this range are treated as background.
+
+# --- Gray Threshold for Black Digits -----------------------------
+gray_digit:
+  threshold: 100
+  type: inverse_binary        # cv2.THRESH_BINARY_INV
+  description: >
+    Inverse binarization for black digits (0/1/2) on white paper.
+    Lower this value under strong top-light to suppress shadow edges.
+
+# --- Area Threshold for Digit Target Lock -------------------------
+contour_filter:
+  min_area_px: 2000
+  description: >
+    Contours with area < 2000 px are treated as noise.
+    The largest contour above this threshold is selected as the digit target.
+    Trigger condition for state transition: Cruise → Digit-Following.
+
+# --- ROI (Region of Interest) Settings --------------------------
+roi:
+  lane_detection:
+    height_ratio: 0.60          # lower 60% of frame
+    description: ROI for lane midline scanning (State 0)
+  cone_counter:
+    position: bottom_right      # bottom-right quadrant
+    description: ROI for pixel-mutation cone counting
+
+# --- PID Controller Gains --------------------------------------
+pid_lane_tracking:
+  Kp: 0.005
+  Ki: 0.0001
+  Kd: 0.002
+  sample_time_ms: 33            # ~30 Hz control loop
+  description: PID for maintaining lane center (States 0 & 6)
+
+pid_digit_following:
+  Kp: 0.008
+  Ki: 0.0002
+  Kd: 0.003
+  sample_time_ms: 33
+  description: PID for visual servoing on digit centroid (State 7)
+
+# --- Camera & Image Settings -----------------------------------
+camera:
+  resolution_width: 672
+  resolution_height: 376
+  fps: 30
+  frame_center_x: 336           # width / 2
+  frame_center_y: 188           # height / 2
+
+# --- Motion Primitive Sequence (States 1-5) --------------------
+motion_primitives:
+  - name: turn
+    action: rotate_in_place
+    angle_deg: 90
+    duration_ms: 1200
+  - name: slide
+    action: lateral_translate
+    distance_mm: 300
+    duration_ms: 1500
+  - name: straighten
+    action: rotate_in_place
+    angle_deg: -90
+    duration_ms: 1200
+  trigger_condition: cone_count == 2
+  description: >
+    Pre-defined "Turn → Slide → Straighten" sequence,
+    triggered by vision event (2nd cone detection).
+    Designed as reusable atomic action primitives.
+
+# --- State Machine (FSM) --------------------------------------
+fsm:
+  total_states: 8               # State 0-7
+  states:
+    - id: 0
+      name: Cruising
+      behavior: PID_lane_tracking + cone_counting
+    - id: 1
+      name: Obstacle_Avoidance_1
+      behavior: motion_primitive_turn
+    - id: 2
+      name: Obstacle_Avoidance_2
+      behavior: motion_primitive_slide
+    - id: 3
+      name: Obstacle_Avoidance_3
+      behavior: motion_primitive_straighten
+    - id: 4
+      name: Obstacle_Avoidance_4
+      behavior: motion_primitive_turn
+    - id: 5
+      name: Obstacle_Avoidance_5
+      behavior: motion_primitive_slide
+    - id: 6
+      name: Sprint
+      behavior: full_frame_lane_PID
+    - id: 7
+      name: Digit_Following
+      behavior: centroid_PID_servoing
+  transition_rules:
+    - from: 0
+      to: 1
+      condition: cone_count == 2
+    - from: 6
+      to: 7
+      condition: max_contour_area > 2000
+
+# --- Failure Recovery -------------------------------------------
+failure_recovery:
+  feature_lost_timeout_ms: 3000
+  fallback_mode: safe_stop
+  action: spin_slowly_and_wait
+  description: >
+    If visual features are lost for >3s, enter safe-stop mode
+    and wait for re-acquisition.
+
+# ============================================================
+#  Notes on Tuning:
+#   - HSV thresholds were determined empirically under 3 lighting
+#     conditions (bright / normal / dim corridor).
+#   - PID gains tuned via Ziegler-Nichols step response method.
+#   - ROI height of 60% gives best trade-off between frame rate
+#     and lane detection robustness.
+# ============================================================
