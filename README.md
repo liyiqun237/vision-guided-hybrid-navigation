@@ -36,3 +36,6 @@ This repository serves as a **documentation archive**. While the core logic was 
 ## Contact
 Yiqun Li (李逸群) - HIT Shenzhen Automation
 GitHub: [@liyiqun237](https://github.com/liyiqun237)
+
+- **Lab Report (EN, PDF, in-browser preview):**  
+  [final_report_EN.pdf](https://raw.githack.com/liyiqun237/vision-guided-hybrid-navigation/main/docs/final_report_EN.pdf)
